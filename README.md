@@ -12,6 +12,14 @@ dsh plugin --profile web add github:zhhh02/dsh-skill-manager
 
 > 当前里程碑提供独立设置入口和来自 Host 的离线受管技能列表。在线搜索、安装、更新与卸载在后续 PR 中交付。
 
+## 已验证
+
+2026-12-13 在 Windows PowerShell 下，以全新 `DSH_HOME` 从 GitHub 安装并重启 `dsh web` 验证：
+
+- Node.js 24.24.0、pnpm 10.34.10、DSH 0.2.2-rc.5、Chrome 158.0.8127.108。
+- 设置中出现独立的“技能管理”入口；`POST /api/skill-manager/rpc` 返回 `{"ok":true,"data":{"skills":[],"warnings":[]}}`。
+- 页面显示“尚未安装受管技能”，客户端 bundle 正常加载，未观察到运行时异常。
+
 ## 开发
 
 需要 Node.js >= 24.9（DSH 的运行时要求）。

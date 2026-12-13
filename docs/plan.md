@@ -40,7 +40,7 @@ dsh.cmd plugin --profile web list
 
 - 建议单包 TypeScript + esbuild + React（复用宿主 React）+ node:test。根 package.json 声明 dsh.bundle.patch、dsh.client.platform 为 web，exports 包含 .、./client、./package.json。patch 用 insert 在 Host 层挂裸包名。建议包名带作者前缀防重名。若声明 engines.dsh，范围需明确覆盖实测 RC。
 - 浏览器入口是 `window.__ModuleLoader__.load({id:包名,factory:require=>{…return module.exports}})` 包裹的 CJS。对照 dsh-client-ui-settings-web-search/lib/client.js 检查外部模块。用 ctx.slots.inject 等待 settings.section，再 register 唯一 id、label 和页面组件。参考 dsh-client-ui-settings-models/src/client/index.ts。先实测 Host 路由、鉴权和客户端请求方式，复用宿主通道，禁止另开无鉴权端口。
-- 预构建并提交运行产物，明确 files，检查 npm pack --dry-run 和重建无差异。不要依赖消费者执行 prepare。待验证的首页命令为 `dsh plugin --profile web add github:zhhh02/dsh-skill-manager`，合并后用全新 DSH_HOME 实测，再 `dsh web --no-open`。尚未完成 GitHub 安装或 UI 验收。
+- 预构建并提交运行产物，明确 files，检查 npm pack --dry-run 和重建无差异。不要依赖消费者执行 prepare。首页命令为 `dsh plugin --profile web add github:zhhh02/dsh-skill-manager`；已在全新 DSH_HOME 验证 GitHub 安装、设置入口、空列表读请求与页面空状态（版本见 README「已验证」）。合并后仍需从 main 复验。
 - [社区清单](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 中的模式可比较。[zhangzheng25](https://github.com/zhangzheng25/dsh-skills-manager) 的 manifest 和 Host patch 可借鉴，读取全局注册表无法证明所有权。[MichengAI](https://github.com/MichengAI/dsh-skills-manager) 的更新预览和回退思路有用，其 GitHub 下载与多目录管理超出题目。未复制这些项目的实现。
 
 ## 从快照到文件
