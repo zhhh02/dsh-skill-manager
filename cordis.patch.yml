@@ -1,0 +1,4 @@
+# Mount the skill manager Host service and its browser settings section.
+- insert:
+    - id: skill-manager
+      name: dsh-skill-manager
