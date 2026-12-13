@@ -1,8 +1,11 @@
 /** Browser-side call into the authenticated Host route. */
-import { type ListPayload } from '../shared/protocol.ts';
-/**
- * Read the offline managed-skill list. The page resolves the route against its
- * document base so a path-prefixing proxy keeps working, and reuses the shell
- * transport when the Host runs in another execution context.
- */
+import { type ListPayload, type SearchPayload } from '../shared/protocol.ts';
+/** A failed Host RPC with its stable machine code. */
+export declare class HostRequestError extends Error {
+    readonly code: string;
+    constructor(code: string, message: string);
+}
+/** Read the offline managed-skill list. */
 export declare function listManagedSkills(signal?: AbortSignal): Promise<ListPayload>;
+/** Search Skills.sh by keyword. */
+export declare function searchSkills(query: string, signal?: AbortSignal): Promise<SearchPayload>;

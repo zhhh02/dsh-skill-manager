@@ -5,12 +5,17 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { SkillManager } from '../src/host/manager.ts'
+import { SkillsShError, type SkillsShClient } from '../src/host/skills-sh.ts'
+import type { SearchPayload } from '../src/shared/protocol.ts'
 import { createRpcRoute } from '../src/host/rpc.ts'
 
-async function withRoute(run: (route: (request: Request) => Promise<Response>, root: string) => Promise<void>): Promise<void> {
+async function withRoute(
+  run: (route: (request: Request) => Promise<Response>, root: string) => Promise<void>,
+  skillsSh?: SkillsShClient,
+): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), 'dsh-skill-manager-rpc-'))
   try {
-    const manager = new SkillManager({ root })
+    const manager = new SkillManager({ root, ...(skillsSh === undefined ? {} : { skillsSh }) })
     await run(createRpcRoute(manager), root)
   } finally {
     await rm(root, { recursive: true, force: true })
@@ -59,6 +64,76 @@ test('rejects an oversized body before dispatch', async () => {
     const response = await route(post(JSON.stringify({ action: 'list', padding: 'x'.repeat(70 * 1024) })))
     assert.equal(response.status, 413)
   })
+})
+
+test('searches Skills.sh through the authenticated JSON route', async () => {
+  const queries: string[] = []
+  const payload: SearchPayload = {
+    results: [{
+      id: 'vercel-labs/skills/find-skills',
+      name: 'find-skills',
+      description: 'Find installable skills.',
+      source: 'vercel-labs/skills',
+      installs: 4790397,
+      pageUrl: 'https://www.skills.sh/vercel-labs/skills/find-skills',
+    }],
+    warnings: [],
+  }
+  const fake: SkillsShClient = {
+    search: async (query) => {
+      queries.push(query)
+      return payload
+    },
+  }
+  await withRoute(async (route) => {
+    const response = await route(post(JSON.stringify({ action: 'search', query: '  find-skills  ' })))
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), { ok: true, data: payload })
+    assert.deepEqual(queries, ['find-skills'])
+  }, fake)
+})
+
+test('rejects missing, empty, non-string, and oversized search queries', async () => {
+  await withRoute(async (route) => {
+    for (const payload of [
+      { action: 'search' },
+      { action: 'search', query: '   ' },
+      { action: 'search', query: 123 },
+      { action: 'search', query: 'x'.repeat(101) },
+    ]) {
+      const response = await route(post(JSON.stringify(payload)))
+      assert.equal(response.status, 400)
+      assert.equal((await response.json() as { error: { code: string } }).error.code, 'invalid-query')
+    }
+  })
+})
+
+test('maps Skills.sh timeouts to 504', async () => {
+  const fake: SkillsShClient = {
+    search: async () => {
+      throw new SkillsShError('timeout', 'upstream timed out')
+    },
+  }
+  await withRoute(async (route) => {
+    const response = await route(post(JSON.stringify({ action: 'search', query: 'find-skills' })))
+    assert.equal(response.status, 504)
+    assert.equal((await response.json() as { error: { code: string } }).error.code, 'upstream-timeout')
+  }, fake)
+})
+
+test('maps other Skills.sh failures to 502 without leaking details', async () => {
+  const fake: SkillsShClient = {
+    search: async () => {
+      throw new SkillsShError('invalid-response', 'internal upstream detail')
+    },
+  }
+  await withRoute(async (route) => {
+    const response = await route(post(JSON.stringify({ action: 'search', query: 'find-skills' })))
+    assert.equal(response.status, 502)
+    const body = await response.json() as { error: { code: string; message: string } }
+    assert.equal(body.error.code, 'upstream-error')
+    assert.equal(body.error.message.includes('internal upstream detail'), false)
+  }, fake)
 })
 
 test('returns a generic failure when the Host cannot read the root', async () => {
