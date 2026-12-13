@@ -136,6 +136,19 @@ test('keeps search results when a description snapshot fails', async () => {
   assert.equal(result.warnings.length, 1)
 })
 
+test('keeps search results when a snapshot is malformed', async () => {
+  const fakeFetch: FetchLike = async (input) => {
+    const url = String(input)
+    if (url.includes('/api/search')) return json(searchBody([skill()]))
+    return json({ files: [{ path: 'README.md', contents: 'not a skill file' }] })
+  }
+  const client = createSkillsShClient({ fetch: fakeFetch as typeof fetch })
+  const result = await client.search('find-skills')
+  assert.equal(result.results.length, 1)
+  assert.equal(result.results[0]?.description, null)
+  assert.equal(result.warnings.length, 1)
+})
+
 test('rejects malformed top-level search responses', async () => {
   for (const body of [null, {}, { skills: 'nope' }]) {
     const fakeFetch: FetchLike = async () => json(body)
