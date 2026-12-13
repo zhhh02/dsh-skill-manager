@@ -27,6 +27,9 @@ export const SEARCH_RESULT_LIMIT = 12
 /** Canonical DSH skill name rule, shared with the filesystem provider. */
 export const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
+/** Lowercase SHA-256 digest used by manager records and confirmation binding. */
+export const SHA256_PATTERN = /^[a-f0-9]{64}$/
+
 const SOURCE_SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
 
 /** Whether a value is a canonical DSH skill name. */
@@ -44,6 +47,11 @@ export function isSourceId(value: unknown): value is string {
   return segments.length === 3 && segments.every(segment => SOURCE_SEGMENT_PATTERN.test(segment))
 }
 
+/** Whether a value is a lowercase SHA-256 digest. */
+export function isSha256(value: unknown): value is string {
+  return typeof value === 'string' && SHA256_PATTERN.test(value)
+}
+
 /** Build the canonical Skills.sh page URL for a validated source id. */
 export function skillPageUrl(sourceId: string): string {
   return `${SKILLS_SH_ORIGIN}/${sourceId}`
@@ -53,6 +61,27 @@ export function skillPageUrl(sourceId: string): string {
 export type RpcAction =
   | { readonly action: 'list' }
   | { readonly action: 'search'; readonly query: string }
+  | {
+    readonly action: 'install'
+    readonly sourceId: string
+    readonly confirm?: boolean
+    readonly expectedCurrentHash?: string
+    readonly expectedIncomingHash?: string
+  }
+  | { readonly action: 'update-check'; readonly name: string }
+  | {
+    readonly action: 'update'
+    readonly name: string
+    readonly confirm?: boolean
+    readonly expectedCurrentHash?: string
+    readonly expectedIncomingHash?: string
+  }
+  | {
+    readonly action: 'uninstall'
+    readonly name: string
+    readonly confirm?: boolean
+    readonly expectedCurrentHash?: string
+  }
 
 /** One managed skill as shown by the offline list. */
 export interface ManagedSkillSummary {
@@ -63,6 +92,8 @@ export interface ManagedSkillSummary {
   readonly pageUrl: string
   readonly installedAt: string
   readonly contentHash: string
+  /** True when files on disk no longer match the manager record. */
+  readonly modified: boolean
 }
 
 /** Result of the offline managed-skill list. */
@@ -86,6 +117,69 @@ export interface SearchPayload {
   readonly results: readonly SearchResult[]
   readonly warnings: readonly string[]
 }
+
+/** One file in a Skills.sh snapshot, before any local validation. */
+export interface SnapshotFile {
+  readonly path: string
+  readonly contents: string
+}
+
+/** Raw multi-file snapshot returned by Skills.sh. */
+export interface SkillSnapshot {
+  readonly files: readonly SnapshotFile[]
+}
+
+/** One file recorded in a managed skill's metadata. */
+export interface ManagedFileRecord {
+  readonly path: string
+  readonly size: number
+  readonly sha256: string
+}
+
+/** Validated content that can be written to a managed skill directory. */
+export interface SkillContentSummary {
+  readonly sourceId: string
+  readonly name: string
+  readonly description: string
+  readonly contentHash: string
+  readonly files: readonly ManagedFileRecord[]
+  readonly totalBytes: number
+}
+
+/** Result of an install attempt. */
+export type InstallResult =
+  | { readonly status: 'installed'; readonly skill: ManagedSkillSummary }
+  | { readonly status: 'already-installed'; readonly skill: ManagedSkillSummary }
+  | {
+    readonly status: 'confirmation-required'
+    readonly reason: 'reinstall'
+    readonly current: ManagedSkillSummary
+    readonly incoming: SkillContentSummary
+  }
+  | {
+    readonly status: 'conflict'
+    readonly reason: 'different-source' | 'unmanaged' | 'local-modified' | 'case-collision' | 'not-directory' | 'invalid-target' | 'state-changed'
+    readonly message: string
+  }
+
+/** Result of a read-only update check. */
+export type UpdateCheckResult =
+  | { readonly status: 'up-to-date'; readonly skill: ManagedSkillSummary }
+  | { readonly status: 'update-available'; readonly skill: ManagedSkillSummary; readonly incoming: SkillContentSummary }
+  | { readonly status: 'local-modified'; readonly skill: ManagedSkillSummary }
+
+/** Result of an update attempt. */
+export type UpdateResult =
+  | { readonly status: 'updated'; readonly skill: ManagedSkillSummary }
+  | { readonly status: 'up-to-date'; readonly skill: ManagedSkillSummary }
+  | { readonly status: 'confirmation-required'; readonly current: ManagedSkillSummary; readonly incoming: SkillContentSummary }
+  | { readonly status: 'local-modified'; readonly skill: ManagedSkillSummary }
+
+/** Result of an uninstall attempt. */
+export type UninstallResult =
+  | { readonly status: 'removed'; readonly name: string }
+  | { readonly status: 'confirmation-required'; readonly skill: ManagedSkillSummary }
+  | { readonly status: 'local-modified'; readonly skill: ManagedSkillSummary }
 
 /** Successful RPC envelope. */
 export interface RpcOk<T> {

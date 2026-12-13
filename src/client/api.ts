@@ -2,9 +2,13 @@
 
 import {
   RPC_CLIENT_PATH,
+  type InstallResult,
   type ListPayload,
   type RpcResponse,
   type SearchPayload,
+  type UninstallResult,
+  type UpdateCheckResult,
+  type UpdateResult,
 } from '../shared/protocol.ts'
 
 interface PageTransport {
@@ -52,4 +56,52 @@ export function listManagedSkills(signal?: AbortSignal): Promise<ListPayload> {
 /** Search Skills.sh by keyword. */
 export function searchSkills(query: string, signal?: AbortSignal): Promise<SearchPayload> {
   return callRpc<SearchPayload>({ action: 'search', query }, signal)
+}
+
+/** Install a selected snapshot; confirmation fields bind the retry to what was shown. */
+export function installSkill(
+  sourceId: string,
+  confirmation?: { readonly currentHash: string; readonly incomingHash: string },
+  signal?: AbortSignal,
+): Promise<InstallResult> {
+  return callRpc<InstallResult>({
+    action: 'install',
+    sourceId,
+    ...(confirmation === undefined
+      ? {}
+      : { confirm: true, expectedCurrentHash: confirmation.currentHash, expectedIncomingHash: confirmation.incomingHash }),
+  }, signal)
+}
+
+/** Check for an update without writing. */
+export function checkSkillUpdate(name: string, signal?: AbortSignal): Promise<UpdateCheckResult> {
+  return callRpc<UpdateCheckResult>({ action: 'update-check', name }, signal)
+}
+
+/** Apply an update after confirmation. */
+export function updateSkill(
+  name: string,
+  confirmation?: { readonly currentHash: string; readonly incomingHash: string },
+  signal?: AbortSignal,
+): Promise<UpdateResult> {
+  return callRpc<UpdateResult>({
+    action: 'update',
+    name,
+    ...(confirmation === undefined
+      ? {}
+      : { confirm: true, expectedCurrentHash: confirmation.currentHash, expectedIncomingHash: confirmation.incomingHash }),
+  }, signal)
+}
+
+/** Remove a managed skill after confirmation. */
+export function uninstallSkill(
+  name: string,
+  confirmation?: { readonly currentHash: string },
+  signal?: AbortSignal,
+): Promise<UninstallResult> {
+  return callRpc<UninstallResult>({
+    action: 'uninstall',
+    name,
+    ...(confirmation === undefined ? {} : { confirm: true, expectedCurrentHash: confirmation.currentHash }),
+  }, signal)
 }
