@@ -18,6 +18,12 @@ export const MAX_RPC_BODY_BYTES = 64 * 1024
 /** The only origin this plugin reads online data from. */
 export const SKILLS_SH_ORIGIN = 'https://www.skills.sh'
 
+/** Longest keyword accepted by the search action. */
+export const MAX_SEARCH_QUERY_LENGTH = 100
+
+/** Maximum number of search results requested and displayed. */
+export const SEARCH_RESULT_LIMIT = 12
+
 /** Canonical DSH skill name rule, shared with the filesystem provider. */
 export const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
@@ -44,7 +50,9 @@ export function skillPageUrl(sourceId: string): string {
 }
 
 /** Actions the Host route currently accepts. */
-export type RpcAction = { readonly action: 'list' }
+export type RpcAction =
+  | { readonly action: 'list' }
+  | { readonly action: 'search'; readonly query: string }
 
 /** One managed skill as shown by the offline list. */
 export interface ManagedSkillSummary {
@@ -60,6 +68,22 @@ export interface ManagedSkillSummary {
 /** Result of the offline managed-skill list. */
 export interface ListPayload {
   readonly skills: readonly ManagedSkillSummary[]
+  readonly warnings: readonly string[]
+}
+
+/** One search hit from Skills.sh. */
+export interface SearchResult {
+  readonly sourceId: string
+  readonly name: string
+  readonly description: string | null
+  readonly sourceRepo: string
+  readonly installs: number | null
+  readonly pageUrl: string
+}
+
+/** Result of a Skills.sh keyword search. */
+export interface SearchPayload {
+  readonly results: readonly SearchResult[]
   readonly warnings: readonly string[]
 }
 

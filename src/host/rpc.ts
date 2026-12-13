@@ -2,9 +2,13 @@
 
 import {
   MAX_RPC_BODY_BYTES,
+  MAX_SEARCH_QUERY_LENGTH,
   type ListPayload,
   type RpcResponse,
+  type SearchPayload,
 } from '../shared/protocol.ts'
+import { readTextLimited } from './read-limited.ts'
+import { SkillsShError } from './skills-sh.ts'
 import type { SkillManager } from './manager.ts'
 import type { HostLogger } from './types.ts'
 
@@ -33,25 +37,7 @@ async function readBodyLimited(request: Request, maxBytes: number): Promise<stri
     const length = Number(declared)
     if (!Number.isSafeInteger(length) || length < 0 || length > maxBytes) return undefined
   }
-  if (request.body === null) return ''
-  const reader = request.body.getReader()
-  const chunks: Uint8Array[] = []
-  let total = 0
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      total += value.byteLength
-      if (total > maxBytes) {
-        await reader.cancel()
-        return undefined
-      }
-      chunks.push(value)
-    }
-  } finally {
-    reader.releaseLock()
-  }
-  return Buffer.concat(chunks.map(chunk => Buffer.from(chunk))).toString('utf8')
+  return readTextLimited(request.body, maxBytes)
 }
 
 /**
@@ -82,16 +68,40 @@ export function createRpcRoute(
     }
 
     const action = Reflect.get(payload, 'action')
-    if (action !== 'list') {
-      return failure(400, 'unknown-action', 'unsupported action')
+    if (action === 'list') {
+      try {
+        const data: ListPayload = await manager.list()
+        return jsonResponse(200, { ok: true, data })
+      } catch (error) {
+        logger?.error('skill-manager: list failed', error)
+        return failure(500, 'internal', 'the Host could not read the managed skill list')
+      }
     }
 
-    try {
-      const data: ListPayload = await manager.list()
-      return jsonResponse(200, { ok: true, data })
-    } catch (error) {
-      logger?.error('skill-manager: list failed', error)
-      return failure(500, 'internal', 'the Host could not read the managed skill list')
+    if (action === 'search') {
+      const query = Reflect.get(payload, 'query')
+      if (typeof query !== 'string') {
+        return failure(400, 'invalid-query', 'query must be a string')
+      }
+      const trimmed = query.trim()
+      if (trimmed.length === 0 || trimmed.length > MAX_SEARCH_QUERY_LENGTH) {
+        return failure(400, 'invalid-query', `query must be 1-${MAX_SEARCH_QUERY_LENGTH} characters`)
+      }
+      try {
+        const data: SearchPayload = await manager.search(trimmed)
+        return jsonResponse(200, { ok: true, data })
+      } catch (error) {
+        if (error instanceof SkillsShError && error.code === 'timeout') {
+          return failure(504, 'upstream-timeout', 'Skills.sh did not respond in time')
+        }
+        if (error instanceof SkillsShError && error.code === 'too-large') {
+          return failure(502, 'upstream-too-large', 'Skills.sh returned too much data')
+        }
+        logger?.error('skill-manager: search failed', error)
+        return failure(502, 'upstream-error', 'Skills.sh search failed')
+      }
     }
+
+    return failure(400, 'unknown-action', 'unsupported action')
   }
 }

@@ -8,6 +8,7 @@ export interface Copy {
     readonly nav: string;
     readonly title: string;
     readonly intro: string;
+    readonly managedTitle: string;
     readonly loading: string;
     readonly emptyTitle: string;
     readonly emptyBody: string;
@@ -20,5 +21,19 @@ export interface Copy {
     readonly installedAt: string;
     readonly openPage: string;
     readonly unknownInstalls: string;
+    readonly searchTitle: string;
+    readonly searchIntro: string;
+    readonly searchPlaceholder: string;
+    readonly searchButton: string;
+    readonly searching: string;
+    readonly searchEmptyTitle: string;
+    readonly searchEmptyBody: string;
+    readonly searchErrorTitle: string;
+    readonly searchErrorBody: string;
+    readonly searchTimeout: string;
+    readonly searchInvalid: string;
+    readonly searchResults: (count: number) => string;
+    readonly searchDescriptionUnavailable: string;
+    readonly searchWarnings: string;
 }
 export declare const copy: Record<Locale, Copy>;

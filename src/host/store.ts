@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { lstat, open, readdir } from 'node:fs/promises'
 
+import { isNonEmptyString, isNullableInstalls, isRecord } from '../shared/guards.ts'
 import {
   MANAGER_DIR,
   METADATA_FILE,
@@ -45,18 +46,6 @@ export function resolveSkillRoot(env: Readonly<Record<string, string | undefined
 export function isWithinRoot(root: string, candidate: string): boolean {
   const rel = relative(root, candidate)
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isNonEmptyString(value: unknown, maxLength = 512): value is string {
-  return typeof value === 'string' && value.trim().length > 0 && value.length <= maxLength
-}
-
-function isNullableInstalls(value: unknown): value is number | null {
-  return value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
 }
 
 function isIsoDate(value: unknown): value is string {

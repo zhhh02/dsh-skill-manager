@@ -31,6 +31,15 @@ test('ships the Host bundle, client bundle, patch, and README', async () => {
   assert.match(host, /skill-manager/)
 })
 
+test('declares the runtime yaml dependency instead of bundling its CJS build', async () => {
+  const manifest = JSON.parse(await readFile(join(repo, 'package.json'), 'utf8')) as {
+    dependencies?: Record<string, string>
+  }
+  assert.equal(manifest.dependencies?.yaml, '^2.9.0')
+  const host = await readFile(join(repo, 'lib/index.js'), 'utf8')
+  assert.match(host, /from "yaml"/)
+})
+
 test('npm pack includes every required runtime file', async (t) => {
   const npmCli = process.env.npm_execpath
   if (npmCli === undefined) {

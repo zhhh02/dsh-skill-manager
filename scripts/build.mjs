@@ -33,6 +33,7 @@ await build({
   platform: 'node',
   format: 'esm',
   target: 'node24',
+  external: ['yaml'],
   legalComments: 'none',
   logLevel: 'info',
 })
