@@ -55,7 +55,7 @@ function isNonEmptyString(value: unknown, maxLength = 512): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= maxLength
 }
 
-function isOptionalInstalls(value: unknown): value is number | null {
+function isNullableInstalls(value: unknown): value is number | null {
   return value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
 }
 
@@ -64,16 +64,8 @@ function isIsoDate(value: unknown): value is string {
   return !Number.isNaN(Date.parse(value))
 }
 
-interface ManagedRecord {
+interface ManagedRecord extends ManagedSkillSummary {
   readonly schemaVersion: 1
-  readonly sourceId: string
-  readonly source: string
-  readonly name: string
-  readonly description: string
-  readonly installs: number | null
-  readonly pageUrl: string
-  readonly installedAt: string
-  readonly contentHash: string
   readonly files: readonly unknown[]
 }
 
@@ -81,10 +73,9 @@ function parseRecord(value: unknown, directoryName: string): ManagedRecord | und
   if (!isRecord(value)) return undefined
   if (value.schemaVersion !== 1) return undefined
   if (!isSourceId(value.sourceId)) return undefined
-  if (value.source !== value.sourceId.split('/').slice(0, 2).join('/')) return undefined
   if (!isSkillName(value.name) || value.name !== directoryName) return undefined
   if (!isNonEmptyString(value.description, 4096)) return undefined
-  if (!isOptionalInstalls(value.installs)) return undefined
+  if (!isNullableInstalls(value.installs)) return undefined
   if (value.pageUrl !== skillPageUrl(value.sourceId)) return undefined
   if (!isIsoDate(value.installedAt)) return undefined
   if (typeof value.contentHash !== 'string' || !HASH_PATTERN.test(value.contentHash)) return undefined
@@ -107,16 +98,8 @@ async function readFileLimited(path: string, maxBytes: number): Promise<Buffer |
 }
 
 function summaryOf(record: ManagedRecord): ManagedSkillSummary {
-  return {
-    name: record.name,
-    description: record.description,
-    sourceId: record.sourceId,
-    source: record.source,
-    installs: record.installs,
-    pageUrl: record.pageUrl,
-    installedAt: record.installedAt,
-    contentHash: record.contentHash,
-  }
+  const { schemaVersion: _schemaVersion, files: _files, ...summary } = record
+  return summary
 }
 
 /**

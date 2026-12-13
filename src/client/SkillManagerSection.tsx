@@ -4,7 +4,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 
 import type { ListPayload, ManagedSkillSummary } from '../shared/protocol.ts'
 import { listManagedSkills } from './api.ts'
-import { copy, detectLocale, type Locale } from './copy.ts'
+import { copy, detectLocale, localeTag, type Locale } from './copy.ts'
 
 type State =
   | { readonly kind: 'loading' }
@@ -13,13 +13,18 @@ type State =
 
 function formatInstalls(value: number | null, locale: Locale, unknown: string): string {
   if (value === null) return unknown
-  return new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US').format(value)
+  return new Intl.NumberFormat(localeTag(locale)).format(value)
 }
 
 function formatDate(value: string, locale: Locale): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')
+  return date.toLocaleString(localeTag(locale))
+}
+
+function sourceLabel(sourceId: string): string {
+  const segments = sourceId.split('/')
+  return segments.length >= 2 ? segments.slice(0, 2).join('/') : sourceId
 }
 
 function SkillCard({ skill, locale }: { readonly skill: ManagedSkillSummary; readonly locale: Locale }): React.JSX.Element {
@@ -28,7 +33,7 @@ function SkillCard({ skill, locale }: { readonly skill: ManagedSkillSummary; rea
     <li style={styles.card}>
       <div style={styles.cardHead}>
         <strong style={styles.skillName}>{skill.name}</strong>
-        <span style={styles.source}>{t.source}: {skill.source}</span>
+        <span style={styles.source}>{t.source}: {sourceLabel(skill.sourceId)}</span>
       </div>
       <p style={styles.description}>{skill.description}</p>
       <dl style={styles.meta}>

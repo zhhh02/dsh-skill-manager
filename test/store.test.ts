@@ -12,7 +12,6 @@ function record(name: string, overrides: Record<string, unknown> = {}): Record<s
   return {
     schemaVersion: 1,
     sourceId: `owner/repo/${name}`,
-    source: 'owner/repo',
     name,
     description: 'A test skill',
     installs: 123,
@@ -83,11 +82,11 @@ test('reports malformed records and missing SKILL.md instead of trusting them', 
   })
 })
 
-test('rejects untrusted source ids, mismatched sources, and foreign page links', async () => {
+test('rejects untrusted source ids and foreign page links', async () => {
   await withRoot(async (root) => {
     await writeSkill(root, 'bad-url', record('bad-url', { pageUrl: 'javascript:alert(1)' }))
     await writeSkill(root, 'bad-host', record('bad-host', { pageUrl: 'https://example.com/owner/repo/bad-host' }))
-    await writeSkill(root, 'bad-source', record('bad-source', { source: 'other/repo' }))
+    await writeSkill(root, 'bad-shape', record('bad-shape', { sourceId: 'owner/repo' }))
     await writeSkill(root, 'bad-id', record('bad-id', { sourceId: '../repo/bad-id' }))
 
     const result = await readManagedSkills(root)
@@ -95,7 +94,7 @@ test('rejects untrusted source ids, mismatched sources, and foreign page links',
     assert.equal(result.warnings.length, 4)
     assert.match(result.warnings.join('\n'), /bad-url: its manager record is invalid/)
     assert.match(result.warnings.join('\n'), /bad-host: its manager record is invalid/)
-    assert.match(result.warnings.join('\n'), /bad-source: its manager record is invalid/)
+    assert.match(result.warnings.join('\n'), /bad-shape: its manager record is invalid/)
     assert.match(result.warnings.join('\n'), /bad-id: its manager record is invalid/)
   })
 })

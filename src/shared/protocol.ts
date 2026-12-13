@@ -51,7 +51,6 @@ export interface ManagedSkillSummary {
   readonly name: string
   readonly description: string
   readonly sourceId: string
-  readonly source: string
   readonly installs: number | null
   readonly pageUrl: string
   readonly installedAt: string

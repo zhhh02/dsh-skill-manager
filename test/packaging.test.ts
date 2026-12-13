@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 const repo = process.cwd()
+const REQUIRED_RUNTIME_FILES = ['package.json', 'cordis.patch.yml', 'README.md', 'lib/index.js', 'lib/client.js'] as const
 
 test('declares an activatable DSH bundle and a web client half', async () => {
   const manifest = JSON.parse(await readFile(join(repo, 'package.json'), 'utf8')) as {
@@ -21,7 +22,7 @@ test('declares an activatable DSH bundle and a web client half', async () => {
 })
 
 test('ships the Host bundle, client bundle, patch, and README', async () => {
-  for (const file of ['lib/index.js', 'lib/client.js', 'cordis.patch.yml', 'README.md']) {
+  for (const file of REQUIRED_RUNTIME_FILES) {
     await access(join(repo, file))
   }
   const client = await readFile(join(repo, 'lib/client.js'), 'utf8')
@@ -50,7 +51,7 @@ test('npm pack includes every required runtime file', async (t) => {
     })
     const parsed = JSON.parse(output) as Array<{ files: Array<{ path: string }> }>
     const files = new Set(parsed[0]?.files.map(file => file.path) ?? [])
-    for (const required of ['package.json', 'cordis.patch.yml', 'README.md', 'lib/index.js', 'lib/client.js']) {
+    for (const required of REQUIRED_RUNTIME_FILES) {
       assert.ok(files.has(required), `missing ${required} from npm pack`)
     }
     assert.ok([...files].some(file => file.startsWith('lib/types/') && file.endsWith('.d.ts')), 'missing declarations')

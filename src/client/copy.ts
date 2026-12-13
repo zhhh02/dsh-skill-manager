@@ -8,6 +8,11 @@ export function detectLocale(): Locale {
   return 'en'
 }
 
+/** BCP 47 tag used for number and date formatting. */
+export function localeTag(locale: Locale): string {
+  return locale === 'zh' ? 'zh-CN' : 'en-US'
+}
+
 export interface Copy {
   readonly nav: string
   readonly title: string
