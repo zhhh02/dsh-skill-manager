@@ -77,7 +77,7 @@ function SearchCard({ skill, locale }: { readonly skill: SearchResult; readonly 
     <li style={styles.card}>
       <div style={styles.cardHead}>
         <strong style={styles.skillName}>{skill.name}</strong>
-        <span style={styles.source}>{t.source}: {skill.source}</span>
+        <span style={styles.source}>{t.source}: {skill.sourceRepo}</span>
       </div>
       <p style={styles.description}>{skill.description ?? t.searchDescriptionUnavailable}</p>
       <dl style={styles.meta}>
@@ -123,16 +123,17 @@ export function SkillManagerSection(): React.JSX.Element {
 
   function runSearch(raw: string): void {
     const trimmed = raw.trim()
+    searchAbort.current?.abort()
+    const sequence = searchSequence.current + 1
+    searchSequence.current = sequence
+
     if (trimmed.length === 0 || trimmed.length > MAX_SEARCH_QUERY_LENGTH) {
       setSearchState({ kind: 'error', query: trimmed, code: 'invalid-query' })
       return
     }
 
-    searchAbort.current?.abort()
     const controller = new AbortController()
     searchAbort.current = controller
-    const sequence = searchSequence.current + 1
-    searchSequence.current = sequence
     setSearchState({ kind: 'loading', query: trimmed })
 
     searchSkills(trimmed, controller.signal)
@@ -210,7 +211,7 @@ export function SkillManagerSection(): React.JSX.Element {
               <>
                 <p style={styles.count}>{t.searchResults(searchState.data.results.length)}</p>
                 <ul style={styles.list}>
-                  {searchState.data.results.map(skill => <SearchCard key={skill.id} skill={skill} locale={locale} />)}
+                  {searchState.data.results.map(skill => <SearchCard key={skill.sourceId} skill={skill} locale={locale} />)}
                 </ul>
               </>
             )}

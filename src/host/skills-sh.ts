@@ -50,9 +50,10 @@ export interface SkillsShClientOptions {
 }
 
 interface SearchItem {
-  readonly id: string
+  readonly sourceId: string
   readonly name: string
-  readonly source: string
+  readonly sourceRepo: string
+  readonly description: string | null
   readonly installs: number | null
   readonly pageUrl: string
 }
@@ -84,15 +85,19 @@ function parseSearchItem(value: unknown): SearchItem | undefined {
   if (!isRecord(value)) return undefined
   if (!isSourceId(value.id)) return undefined
   const segments = value.id.split('/')
-  const source = segments.slice(0, 2).join('/')
-  if (value.source !== source) return undefined
+  const sourceRepo = segments.slice(0, 2).join('/')
+  if (value.source !== sourceRepo) return undefined
   if (value.skillId !== segments[2]) return undefined
   if (!isNonEmptyString(value.name, 200)) return undefined
   if (!isNullableInstalls(value.installs)) return undefined
+  const description = isNonEmptyString(value.description, MAX_DESCRIPTION_LENGTH)
+    ? value.description.trim()
+    : null
   return {
-    id: value.id,
+    sourceId: value.id,
     name: value.name,
-    source,
+    sourceRepo,
+    description,
     installs: value.installs,
     pageUrl: skillPageUrl(value.id),
   }
@@ -168,8 +173,8 @@ export function createSkillsShClient(options: SkillsShClientOptions = {}): Skill
     return text
   }
 
-  async function loadDescription(id: string): Promise<string> {
-    const encoded = id.split('/').map(segment => encodeURIComponent(segment)).join('/')
+  async function loadDescription(sourceId: string): Promise<string> {
+    const encoded = sourceId.split('/').map(segment => encodeURIComponent(segment)).join('/')
     const text = await requestText(
       new URL(`/api/download/${encoded}`, SKILLS_SH_ORIGIN),
       snapshotTimeoutMs,
@@ -204,19 +209,20 @@ export function createSkillsShClient(options: SkillsShClientOptions = {}): Skill
           items.push(item)
           continue
         }
-        const id = isRecord(raw) && typeof raw.id === 'string' ? raw.id : null
+        const sourceId = isRecord(raw) && typeof raw.id === 'string' ? raw.id : null
         warnings.push(
-          id !== null && id.split('/').length === 2
-            ? `${id}: not hosted on Skills.sh`
+          sourceId !== null && sourceId.split('/').length === 2
+            ? `${sourceId}: not hosted on Skills.sh`
             : 'Skills.sh returned an invalid search result',
         )
       }
 
       const described = await mapWithConcurrency(items, descriptionConcurrency, async (item): Promise<DescribedItem> => {
+        if (item.description !== null) return { ...item, warning: null }
         try {
-          return { ...item, description: await loadDescription(item.id), warning: null }
+          return { ...item, description: await loadDescription(item.sourceId), warning: null }
         } catch {
-          return { ...item, description: null, warning: `${item.id}: description unavailable` }
+          return { ...item, description: null, warning: `${item.sourceId}: description unavailable` }
         }
       })
 
@@ -224,10 +230,10 @@ export function createSkillsShClient(options: SkillsShClientOptions = {}): Skill
       for (const item of described) {
         if (item.warning !== null) warnings.push(item.warning)
         results.push({
-          id: item.id,
+          sourceId: item.sourceId,
           name: item.name,
           description: item.description,
-          source: item.source,
+          sourceRepo: item.sourceRepo,
           installs: item.installs,
           pageUrl: item.pageUrl,
         })

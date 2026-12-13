@@ -65,10 +65,10 @@ test('searches Skills.sh and loads descriptions from the snapshot', async () => 
   assert.deepEqual(result.warnings, [])
   assert.equal(result.results.length, 1)
   assert.deepEqual(result.results[0], {
-    id: 'vercel-labs/skills/find-skills',
+    sourceId: 'vercel-labs/skills/find-skills',
     name: 'find-skills',
     description: 'Helps users discover and install agent skills.',
-    source: 'vercel-labs/skills',
+    sourceRepo: 'vercel-labs/skills',
     installs: 4790397,
     pageUrl: 'https://www.skills.sh/vercel-labs/skills/find-skills',
   })
@@ -80,6 +80,22 @@ test('searches Skills.sh and loads descriptions from the snapshot', async () => 
   assert.equal(searchUrl.searchParams.get('limit'), '12')
   assert.equal(calls[0]!.init?.redirect, 'error')
   assert.equal(calls[1]!.init?.redirect, 'error')
+})
+
+test('uses an inline search description without downloading a snapshot', async () => {
+  let calls = 0
+  const fakeFetch: FetchLike = async (input) => {
+    calls += 1
+    if (String(input).includes('/api/search')) {
+      return json(searchBody([skill({ description: 'Inline description.' })]))
+    }
+    throw new Error('snapshot should not be fetched')
+  }
+  const client = createSkillsShClient({ fetch: fakeFetch as typeof fetch })
+  const result = await client.search('find-skills')
+  assert.equal(calls, 1)
+  assert.equal(result.results[0]?.description, 'Inline description.')
+  assert.deepEqual(result.warnings, [])
 })
 
 test('returns an empty result without downloading snapshots', async () => {

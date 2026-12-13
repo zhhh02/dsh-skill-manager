@@ -70,10 +70,10 @@ test('searches Skills.sh through the authenticated JSON route', async () => {
   const queries: string[] = []
   const payload: SearchPayload = {
     results: [{
-      id: 'vercel-labs/skills/find-skills',
+      sourceId: 'vercel-labs/skills/find-skills',
       name: 'find-skills',
       description: 'Find installable skills.',
-      source: 'vercel-labs/skills',
+      sourceRepo: 'vercel-labs/skills',
       installs: 4790397,
       pageUrl: 'https://www.skills.sh/vercel-labs/skills/find-skills',
     }],

@@ -73,10 +73,10 @@ export interface ListPayload {
 
 /** One search hit from Skills.sh. */
 export interface SearchResult {
-  readonly id: string
+  readonly sourceId: string
   readonly name: string
   readonly description: string | null
-  readonly source: string
+  readonly sourceRepo: string
   readonly installs: number | null
   readonly pageUrl: string
 }
