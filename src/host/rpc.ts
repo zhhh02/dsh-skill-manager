@@ -3,12 +3,20 @@
 import {
   MAX_RPC_BODY_BYTES,
   MAX_SEARCH_QUERY_LENGTH,
+  isSha256,
+  isSkillName,
+  isSourceId,
+  type InstallResult,
   type ListPayload,
   type RpcResponse,
   type SearchPayload,
+  type UninstallResult,
+  type UpdateCheckResult,
+  type UpdateResult,
 } from '../shared/protocol.ts'
 import { readTextLimited } from './read-limited.ts'
 import { SkillsShError } from './skills-sh.ts'
+import { SkillOperationError } from './errors.ts'
 import type { SkillManager } from './manager.ts'
 import type { HostLogger } from './types.ts'
 
@@ -29,6 +37,35 @@ function failure(status: number, code: string, message: string): Response {
 function isJsonMediaType(value: string | null): boolean {
   if (value === null) return false
   return value.split(';', 1)[0]?.trim().toLowerCase() === 'application/json'
+}
+
+function optionalBoolean(value: unknown): boolean | undefined | null {
+  if (value === undefined) return undefined
+  if (typeof value === 'boolean') return value
+  return null
+}
+
+function optionalHash(value: unknown): string | undefined | null {
+  if (value === undefined) return undefined
+  if (isSha256(value)) return value
+  return null
+}
+
+async function operation<T>(run: () => Promise<T>): Promise<Response> {
+  try {
+    return jsonResponse(200, { ok: true, data: await run() })
+  } catch (error) {
+    if (error instanceof SkillOperationError) {
+      return failure(error.status, error.code, error.message)
+    }
+    if (error instanceof SkillsShError) {
+      if (error.code === 'timeout') return failure(504, 'upstream-timeout', 'Skills.sh did not respond in time')
+      if (error.code === 'too-large') return failure(502, 'upstream-too-large', 'Skills.sh returned too much data')
+      if (error.code === 'not-found') return failure(502, 'source-unavailable', 'Skills.sh has no snapshot for this skill')
+      return failure(502, 'upstream-error', 'Skills.sh request failed')
+    }
+    return failure(500, 'internal', 'the Host could not complete the operation')
+  }
 }
 
 async function readBodyLimited(request: Request, maxBytes: number): Promise<string | undefined> {
@@ -100,6 +137,47 @@ export function createRpcRoute(
         logger?.error('skill-manager: search failed', error)
         return failure(502, 'upstream-error', 'Skills.sh search failed')
       }
+    }
+
+    if (action === 'install') {
+      const sourceId = Reflect.get(payload, 'sourceId')
+      if (!isSourceId(sourceId)) return failure(400, 'invalid-source', 'sourceId must be owner/repo/skill')
+      const confirm = optionalBoolean(Reflect.get(payload, 'confirm'))
+      const expectedCurrentHash = optionalHash(Reflect.get(payload, 'expectedCurrentHash'))
+      const expectedIncomingHash = optionalHash(Reflect.get(payload, 'expectedIncomingHash'))
+      if (confirm === null || expectedCurrentHash === null || expectedIncomingHash === null) {
+        return failure(400, 'invalid-request', 'confirmation fields are malformed')
+      }
+      return operation<InstallResult>(() => manager.install(sourceId, confirm, expectedCurrentHash, expectedIncomingHash))
+    }
+
+    if (action === 'update-check') {
+      const name = Reflect.get(payload, 'name')
+      if (!isSkillName(name)) return failure(400, 'invalid-name', 'invalid skill name')
+      return operation<UpdateCheckResult>(() => manager.checkUpdate(name))
+    }
+
+    if (action === 'update') {
+      const name = Reflect.get(payload, 'name')
+      if (!isSkillName(name)) return failure(400, 'invalid-name', 'invalid skill name')
+      const confirm = optionalBoolean(Reflect.get(payload, 'confirm'))
+      const expectedCurrentHash = optionalHash(Reflect.get(payload, 'expectedCurrentHash'))
+      const expectedIncomingHash = optionalHash(Reflect.get(payload, 'expectedIncomingHash'))
+      if (confirm === null || expectedCurrentHash === null || expectedIncomingHash === null) {
+        return failure(400, 'invalid-request', 'confirmation fields are malformed')
+      }
+      return operation<UpdateResult>(() => manager.update(name, confirm, expectedCurrentHash, expectedIncomingHash))
+    }
+
+    if (action === 'uninstall') {
+      const name = Reflect.get(payload, 'name')
+      if (!isSkillName(name)) return failure(400, 'invalid-name', 'invalid skill name')
+      const confirm = optionalBoolean(Reflect.get(payload, 'confirm'))
+      const expectedCurrentHash = optionalHash(Reflect.get(payload, 'expectedCurrentHash'))
+      if (confirm === null || expectedCurrentHash === null) {
+        return failure(400, 'invalid-request', 'confirmation fields are malformed')
+      }
+      return operation<UninstallResult>(() => manager.uninstall(name, confirm, expectedCurrentHash))
     }
 
     return failure(400, 'unknown-action', 'unsupported action')

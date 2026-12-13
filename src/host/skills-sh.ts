@@ -10,6 +10,7 @@ import {
   skillPageUrl,
   type SearchPayload,
   type SearchResult,
+  type SkillSnapshot,
 } from '../shared/protocol.ts'
 import { readTextLimited } from './read-limited.ts'
 
@@ -21,7 +22,7 @@ const DEFAULT_DESCRIPTION_CONCURRENCY = 4
 const MAX_SNAPSHOT_FILES = 200
 const MAX_DESCRIPTION_LENGTH = 4096
 
-export type SkillsShErrorCode = 'timeout' | 'upstream' | 'invalid-response' | 'too-large'
+export type SkillsShErrorCode = 'timeout' | 'upstream' | 'invalid-response' | 'too-large' | 'not-found'
 
 /** Stable failure categories the RPC layer maps to HTTP responses. */
 export class SkillsShError extends Error {
@@ -37,6 +38,8 @@ export class SkillsShError extends Error {
 /** The search surface injected into the Host manager. */
 export interface SkillsShClient {
   search(query: string): Promise<SearchPayload>
+  /** Fetch the raw multi-file snapshot for a validated source id. */
+  download?(sourceId: string): Promise<SkillSnapshot>
 }
 
 /** Construction options; tests inject a fake fetch and small limits. */
@@ -159,6 +162,7 @@ export function createSkillsShClient(options: SkillsShClientOptions = {}): Skill
     } catch (error) {
       throw upstreamError(error)
     }
+    if (response.status === 404) throw new SkillsShError('not-found', 'Skills.sh has no snapshot for this skill')
     if (!response.ok) throw new SkillsShError('upstream', `Skills.sh answered HTTP ${response.status}`)
     if (response.url !== '' && new URL(response.url).origin !== SKILLS_SH_ORIGIN) {
       throw new SkillsShError('upstream', 'Skills.sh answered from a foreign origin')
@@ -173,25 +177,50 @@ export function createSkillsShClient(options: SkillsShClientOptions = {}): Skill
     return text
   }
 
+  const snapshots = new Map<string, Promise<SkillSnapshot>>()
+
+  function fetchSnapshot(sourceId: string): Promise<SkillSnapshot> {
+    const pending = snapshots.get(sourceId)
+    if (pending !== undefined) return pending
+    const request = (async (): Promise<SkillSnapshot> => {
+      if (!isSourceId(sourceId)) throw new SkillsShError('invalid-response', 'invalid source id')
+      const encoded = sourceId.split('/').map(segment => encodeURIComponent(segment)).join('/')
+      const text = await requestText(
+        new URL(`/api/download/${encoded}`, SKILLS_SH_ORIGIN),
+        snapshotTimeoutMs,
+        maxSnapshotBytes,
+      )
+      const parsed = parseJson(text)
+      if (!isRecord(parsed) || !Array.isArray(parsed.files) || parsed.files.length > MAX_SNAPSHOT_FILES) {
+        throw new SkillsShError('invalid-response', 'Skills.sh snapshot is malformed')
+      }
+      const files: Array<{ path: string; contents: string }> = []
+      for (const file of parsed.files) {
+        if (!isRecord(file) || typeof file.path !== 'string' || typeof file.contents !== 'string') {
+          throw new SkillsShError('invalid-response', 'Skills.sh snapshot is malformed')
+        }
+        files.push({ path: file.path, contents: file.contents })
+      }
+      return { files }
+    })()
+    snapshots.set(sourceId, request)
+    void request.finally(() => {
+      if (snapshots.get(sourceId) === request) snapshots.delete(sourceId)
+    }).catch(() => undefined)
+    return request
+  }
+
   async function loadDescription(sourceId: string): Promise<string> {
-    const encoded = sourceId.split('/').map(segment => encodeURIComponent(segment)).join('/')
-    const text = await requestText(
-      new URL(`/api/download/${encoded}`, SKILLS_SH_ORIGIN),
-      snapshotTimeoutMs,
-      maxSnapshotBytes,
-    )
-    const parsed = parseJson(text)
-    if (!isRecord(parsed) || !Array.isArray(parsed.files) || parsed.files.length > MAX_SNAPSHOT_FILES) {
-      throw new SkillsShError('invalid-response', 'Skills.sh snapshot is malformed')
-    }
-    const skillFile = parsed.files.find(file => isRecord(file) && file.path === 'SKILL.md')
-    if (skillFile === undefined || typeof skillFile.contents !== 'string') {
+    const snapshot = await fetchSnapshot(sourceId)
+    const skillFile = snapshot.files.find(file => file.path === 'SKILL.md')
+    if (skillFile === undefined) {
       throw new SkillsShError('invalid-response', 'Skills.sh snapshot has no SKILL.md')
     }
     return descriptionFromSkillMarkdown(skillFile.contents)
   }
 
   return {
+    download: fetchSnapshot,
     async search(query: string): Promise<SearchPayload> {
       const url = new URL('/api/search', SKILLS_SH_ORIGIN)
       url.searchParams.set('q', query.trim())

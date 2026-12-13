@@ -53,7 +53,7 @@ test('rejects malformed JSON and unknown actions', async () => {
     assert.equal(malformed.status, 400)
     assert.equal((await malformed.json() as { error: { code: string } }).error.code, 'invalid-json')
 
-    const unknown = await route(post(JSON.stringify({ action: 'install' })))
+    const unknown = await route(post(JSON.stringify({ action: 'delete-everything' })))
     assert.equal(unknown.status, 400)
     assert.equal((await unknown.json() as { error: { code: string } }).error.code, 'unknown-action')
   })
@@ -133,6 +133,39 @@ test('maps other Skills.sh failures to 502 without leaking details', async () =>
     const body = await response.json() as { error: { code: string; message: string } }
     assert.equal(body.error.code, 'upstream-error')
     assert.equal(body.error.message.includes('internal upstream detail'), false)
+  }, fake)
+})
+
+test('installs and uninstalls through the authenticated JSON route', async () => {
+  const fake: SkillsShClient = {
+    search: async () => ({ results: [], warnings: [] }),
+    download: async () => ({
+      files: [{
+        path: 'SKILL.md',
+        contents: '---\nname: find-skills\ndescription: Route test\n---\n\n# Find\n',
+      }],
+    }),
+  }
+  await withRoute(async (route, root) => {
+    const installed = await route(post(JSON.stringify({ action: 'install', sourceId: 'owner/repo/find-skills' })))
+    assert.equal(installed.status, 200)
+    const installedBody = await installed.json() as { ok: boolean; data: { status: string; skill: { name: string } } }
+    assert.equal(installedBody.data.status, 'installed')
+    assert.equal(installedBody.data.skill.name, 'find-skills')
+    assert.equal((await route(post(JSON.stringify({ action: 'list' })))).status, 200)
+    assert.ok(root.length > 0)
+
+    const pending = await route(post(JSON.stringify({ action: 'uninstall', name: 'find-skills' })))
+    const pendingBody = await pending.json() as { data: { status: string; skill: { contentHash: string } } }
+    assert.equal(pendingBody.data.status, 'confirmation-required')
+    const removed = await route(post(JSON.stringify({
+      action: 'uninstall',
+      name: 'find-skills',
+      confirm: true,
+      expectedCurrentHash: pendingBody.data.skill.contentHash,
+    })))
+    const removedBody = await removed.json() as { data: { status: string } }
+    assert.equal(removedBody.data.status, 'removed')
   }, fake)
 })
 
